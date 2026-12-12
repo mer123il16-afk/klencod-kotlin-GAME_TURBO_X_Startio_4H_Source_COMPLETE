@@ -33,5 +33,4 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
-    implementation("com.startapp:inapp-sdk:5.1.0")
 }

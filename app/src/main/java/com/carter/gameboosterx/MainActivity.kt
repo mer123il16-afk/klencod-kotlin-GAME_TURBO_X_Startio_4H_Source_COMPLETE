@@ -23,14 +23,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import com.startapp.sdk.ads.banner.Banner
-import com.startapp.sdk.ads.banner.BannerListener
-import com.startapp.sdk.adsbase.Ad
-import com.startapp.sdk.adsbase.StartAppAd
-import com.startapp.sdk.adsbase.StartAppSDK
-import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener
-import com.startapp.sdk.adsbase.adlisteners.AdEventListener
-import com.startapp.sdk.adsbase.adlisteners.VideoListener
 
 data class LaunchableApp(val label: String, val packageName: String)
 
@@ -39,16 +31,10 @@ class MainActivity : Activity() {
     private var apps: List<LaunchableApp> = emptyList()
     private lateinit var selectedText: TextView
     private lateinit var statusText: TextView
-    private lateinit var rewardStatus: TextView
-    private lateinit var rewardButton: Button
-    private var rewardedAd: StartAppAd? = null
-    private var bannerAd: Banner? = null
-    private var loadedAdMode: StartAppAd.AdMode = StartAppAd.AdMode.REWARDED_VIDEO
-    private var adLoading = false
+    private lateinit var turboStatus: TextView
 
     companion object {
-        private const val REWARD_DURATION_MS = 4L * 60L * 60L * 1000L
-        private const val REQ_REWARD_WEB = 901
+        private const val TURBO_DURATION_MS = 4L * 60L * 60L * 1000L
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,19 +44,9 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         window.navigationBarColor = Color.rgb(8, 10, 17)
         buildScreen()
-        StartAppSDK.initParams(applicationContext, "211941551")
-            .setReturnAdsEnabled(false)
-            .setCallback {
-                runOnUiThread {
-                    loadRewardedAd()
-                    bannerAd?.loadAd()
-                }
-            }
-            .init()
-        StartAppAd.disableSplash()
         loadApps()
         requestNotificationPermissionIfNeeded()
-        refreshRewardState()
+        refreshTurboState()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -111,47 +87,15 @@ class MainActivity : Activity() {
         page.addView(hero)
         page.addView(space(14))
 
-        val reward = card(0xFF171522.toInt(), 0xFFB52A43.toInt())
-        reward.addView(label("مكافأة المشاهدة", 13, 0xFFFF6478.toInt(), true))
-        reward.addView(label("شاهد إعلاناً واحصل على أربع ساعات من جلسة Turbo", 16, Color.WHITE, true))
-        reward.addView(label("تُضاف المكافأة بعد تأكيد اكتمال الإعلان فقط.", 11, 0xFFB8C0D0.toInt()))
-        rewardStatus = label("جاهز للمشاهدة والحصول على 4 ساعات", 12, 0xFFFFD58A.toInt())
-        reward.addView(rewardStatus)
-        rewardButton = button("شاهد الإعلان واحصل على 4 ساعات", true) { showRewardedAd() }
-        reward.addView(rewardButton)
-        val remaining = button("تحديث حالة المكافأة", false) { refreshRewardState() }
-        reward.addView(remaining)
-        page.addView(reward)
-        page.addView(space(10))
-
-        val banner = Banner(this).apply {
-            visibility = View.GONE
-            setBannerListener(object : BannerListener {
-                override fun onReceiveAd(view: View?) {
-                    runOnUiThread {
-                        visibility = View.VISIBLE
-                        showBanner()
-                    }
-                }
-
-                override fun onFailedToReceiveAd(view: View?) {
-                    runOnUiThread {
-                        visibility = View.GONE
-                        hideBanner()
-                    }
-                }
-
-                override fun onImpression(view: View?) {}
-                override fun onClick(view: View?) {}
-            })
-        }
-        bannerAd = banner
-        page.addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dp(4)
-            bottomMargin = dp(8)
-        })
-        page.addView(space(8))
+        val turboCard = card(0xFF171522.toInt(), 0xFFB52A43.toInt())
+        turboCard.addView(label("جلسة Turbo", 13, 0xFFFF6478.toInt(), true))
+        turboCard.addView(label("فعّل جلسة Turbo لمدة 4 ساعات مباشرة بدون إعلانات", 16, Color.WHITE, true))
+        turboStatus = label("غير مفعّلة حالياً", 12, 0xFFFFD58A.toInt())
+        turboCard.addView(turboStatus)
+        turboCard.addView(button("تفعيل جلسة Turbo (4 ساعات)", true) { activateTurboSession() })
+        turboCard.addView(button("تحديث حالة الجلسة", false) { refreshTurboState() })
+        page.addView(turboCard)
+        page.addView(space(15))
 
         page.addView(section("ألعابك"))
         selectedText = label("لم يتم اختيار لعبة", 14, Color.WHITE)
@@ -204,114 +148,25 @@ class MainActivity : Activity() {
         page.addView(label("GAME TURBO X  •  HIND GAME STUDIO", 10, 0xFF777E90.toInt()))
     }
 
-    private fun loadRewardedAd(mode: StartAppAd.AdMode = StartAppAd.AdMode.REWARDED_VIDEO) {
-        if (adLoading || rewardedAd != null || isFinishing || isDestroyed) return
-        adLoading = true
-        val ad = StartAppAd(this)
-        ad.loadAd(mode, object : AdEventListener {
-            override fun onReceiveAd(adResult: Ad) {
-                runOnUiThread {
-                    rewardedAd = ad
-                    loadedAdMode = mode
-                    adLoading = false
-                    rewardButton.isEnabled = true
-                    rewardButton.text = "شاهد الإعلان واحصل على 4 ساعات"
-                    rewardStatus.text = "الإعلان جاهز للمشاهدة"
-                }
-            }
-
-            override fun onFailedToReceiveAd(adResult: Ad?) {
-                runOnUiThread {
-                    val nextMode = when (mode) {
-                        StartAppAd.AdMode.REWARDED_VIDEO -> StartAppAd.AdMode.VIDEO
-                        StartAppAd.AdMode.VIDEO -> StartAppAd.AdMode.AUTOMATIC
-                        StartAppAd.AdMode.AUTOMATIC -> StartAppAd.AdMode.FULLPAGE
-                        else -> null
-                    }
-                    if (nextMode != null) {
-                        adLoading = false
-                        loadRewardedAd(nextMode)
-                        return@runOnUiThread
-                    }
-                    rewardedAd = null
-                    adLoading = false
-                    rewardButton.isEnabled = true
-                    rewardButton.text = "شاهد الإعلان واحصل على 4 ساعات"
-                }
-            }
-        })
+    private fun activateTurboSession() {
+        val now = System.currentTimeMillis()
+        val oldExpiry = prefs.getLong("turbo_expiry", 0L)
+        val base = if (oldExpiry > now) oldExpiry else now
+        prefs.edit().putLong("turbo_expiry", base + TURBO_DURATION_MS).apply()
+        refreshTurboState()
+        Toast.makeText(this, "تم تفعيل جلسة Turbo لمدة 4 ساعات", Toast.LENGTH_SHORT).show()
     }
 
-    private fun grantFourHourReward() {
-        runOnUiThread {
-            val now = System.currentTimeMillis()
-            val oldExpiry = prefs.getLong("turbo_expiry", 0L)
-            val base = if (oldExpiry > now) oldExpiry else now
-            prefs.edit().putLong("turbo_expiry", base + REWARD_DURATION_MS).apply()
-            refreshRewardState()
-            Toast.makeText(this@MainActivity, "تمت إضافة 4 ساعات إلى جلسة Turbo", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun showRewardedAd() {
-        val ad = rewardedAd
-        if (ad == null) {
-            @Suppress("DEPRECATION")
-            startActivityForResult(Intent(this, RewardWebActivity::class.java), REQ_REWARD_WEB)
-            loadRewardedAd()
-            return
-        }
-        rewardedAd = null
-        var earned = false
-        var displayed = false
-
-        if (loadedAdMode == StartAppAd.AdMode.REWARDED_VIDEO || loadedAdMode == StartAppAd.AdMode.VIDEO) {
-            ad.setVideoListener(object : VideoListener {
-                override fun onVideoCompleted() {
-                    if (earned) return
-                    earned = true
-                    grantFourHourReward()
-                }
-            })
-        }
-
-        val shown = ad.showAd(object : AdDisplayListener {
-            override fun adHidden(adResult: Ad?) {
-                runOnUiThread {
-                    if (!earned && displayed && (loadedAdMode == StartAppAd.AdMode.AUTOMATIC || loadedAdMode == StartAppAd.AdMode.FULLPAGE)) {
-                        earned = true
-                        grantFourHourReward()
-                    }
-                    loadRewardedAd()
-                }
-            }
-
-            override fun adDisplayed(adResult: Ad?) {
-                displayed = true
-            }
-
-            override fun adClicked(adResult: Ad?) {}
-
-            override fun adNotDisplayed(adResult: Ad?) {
-                runOnUiThread {
-                    rewardStatus.text = "تعذر عرض الإعلان، جاري المحاولة مجدداً"
-                    loadRewardedAd()
-                }
-            }
-        })
-        rewardStatus.text = if (shown) "الإعلان قيد العرض..." else "تعذر عرض الإعلان"
-    }
-
-    private fun refreshRewardState() {
-        if (!::rewardStatus.isInitialized) return
+    private fun refreshTurboState() {
+        if (!::turboStatus.isInitialized) return
         val expiry = prefs.getLong("turbo_expiry", 0L)
         val left = expiry - System.currentTimeMillis()
         if (left > 0) {
             val hours = left / 3_600_000
             val minutes = (left % 3_600_000) / 60_000
-            rewardStatus.text = "جلسة Turbo مفعّلة: ${hours}س ${minutes}د متبقية"
+            turboStatus.text = "جلسة Turbo مفعّلة: ${hours}س ${minutes}د متبقية"
         } else {
-            rewardStatus.text = "لا توجد مكافأة فعّالة حالياً"
+            turboStatus.text = "لا توجد جلسة مفعّلة حالياً"
             prefs.edit().remove("turbo_expiry").apply()
         }
     }
@@ -440,19 +295,11 @@ class MainActivity : Activity() {
         }
     }
 
-    @Suppress("DEPRECATION")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_REWARD_WEB && resultCode == RESULT_OK) {
-            grantFourHourReward()
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         if (::statusText.isInitialized && Settings.canDrawOverlays(this)) {
             statusText.text = "الحالة: صلاحية الظهور فوق التطبيقات مفعّلة"
         }
-        refreshRewardState()
+        refreshTurboState()
     }
 }
