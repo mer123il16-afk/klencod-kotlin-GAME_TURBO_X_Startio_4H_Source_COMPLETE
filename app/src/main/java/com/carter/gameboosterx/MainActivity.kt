@@ -48,6 +48,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REWARD_DURATION_MS = 4L * 60L * 60L * 1000L
+        private const val REQ_REWARD_WEB = 901
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -114,7 +115,7 @@ class MainActivity : Activity() {
         reward.addView(label("مكافأة المشاهدة", 13, 0xFFFF6478.toInt(), true))
         reward.addView(label("شاهد إعلاناً واحصل على أربع ساعات من جلسة Turbo", 16, Color.WHITE, true))
         reward.addView(label("تُضاف المكافأة بعد تأكيد اكتمال الإعلان فقط.", 11, 0xFFB8C0D0.toInt()))
-        rewardStatus = label("جاري تجهيز الإعلان...", 12, 0xFFFFD58A.toInt())
+        rewardStatus = label("جاهز للمشاهدة والحصول على 4 ساعات", 12, 0xFFFFD58A.toInt())
         reward.addView(rewardStatus)
         rewardButton = button("شاهد الإعلان واحصل على 4 ساعات", true) { showRewardedAd() }
         reward.addView(rewardButton)
@@ -206,8 +207,6 @@ class MainActivity : Activity() {
     private fun loadRewardedAd(mode: StartAppAd.AdMode = StartAppAd.AdMode.REWARDED_VIDEO) {
         if (adLoading || rewardedAd != null || isFinishing || isDestroyed) return
         adLoading = true
-        rewardButton.isEnabled = false
-        rewardButton.text = "جاري تحميل الإعلان..."
         val ad = StartAppAd(this)
         ad.loadAd(mode, object : AdEventListener {
             override fun onReceiveAd(adResult: Ad) {
@@ -237,9 +236,7 @@ class MainActivity : Activity() {
                     rewardedAd = null
                     adLoading = false
                     rewardButton.isEnabled = true
-                    rewardButton.text = "إعادة تحميل الإعلان"
-                    val reason = adResult?.errorMessage?.takeIf { it.isNotBlank() } ?: "لا يوجد مخزون إعلاني حالياً"
-                    rewardStatus.text = "لم يتوفر إعلان حالياً ($reason)"
+                    rewardButton.text = "شاهد الإعلان واحصل على 4 ساعات"
                 }
             }
         })
@@ -259,7 +256,8 @@ class MainActivity : Activity() {
     private fun showRewardedAd() {
         val ad = rewardedAd
         if (ad == null) {
-            rewardStatus.text = "الإعلان غير جاهز، نحاول تحميله الآن"
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(this, RewardWebActivity::class.java), REQ_REWARD_WEB)
             loadRewardedAd()
             return
         }
@@ -439,6 +437,14 @@ class MainActivity : Activity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 44)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_REWARD_WEB && resultCode == RESULT_OK) {
+            grantFourHourReward()
         }
     }
 
