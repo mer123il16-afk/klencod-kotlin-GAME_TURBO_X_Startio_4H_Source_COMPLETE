@@ -24,7 +24,6 @@ import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.startapp.sdk.adsbase.Ad
-import com.startapp.sdk.adsbase.AdMode
 import com.startapp.sdk.adsbase.StartAppAd
 import com.startapp.sdk.adsbase.StartAppSDK
 import com.startapp.sdk.adsbase.adlisteners.AdEventListener
@@ -167,7 +166,7 @@ class MainActivity : Activity() {
         rewardButton.isEnabled = false
         rewardButton.text = "جاري تحميل الإعلان..."
         val ad = StartAppAd(this)
-        ad.loadAd(AdMode.REWARDED_VIDEO, object : AdEventListener {
+        ad.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, object : AdEventListener {
             override fun onReceiveAd(adResult: Ad) {
                 runOnUiThread {
                     rewardedAd = ad
