@@ -23,6 +23,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.startapp.sdk.ads.banner.Banner
+import com.startapp.sdk.ads.banner.BannerListener
 import com.startapp.sdk.adsbase.Ad
 import com.startapp.sdk.adsbase.StartAppAd
 import com.startapp.sdk.adsbase.StartAppSDK
@@ -40,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var rewardStatus: TextView
     private lateinit var rewardButton: Button
     private var rewardedAd: StartAppAd? = null
+    private var bannerAd: Banner? = null
     private var loadedAdMode: StartAppAd.AdMode = StartAppAd.AdMode.REWARDED_VIDEO
     private var adLoading = false
 
@@ -56,7 +59,12 @@ class MainActivity : Activity() {
         buildScreen()
         StartAppSDK.initParams(applicationContext, "211941551")
             .setReturnAdsEnabled(false)
-            .setCallback { runOnUiThread { loadRewardedAd() } }
+            .setCallback {
+                runOnUiThread {
+                    loadRewardedAd()
+                    bannerAd?.loadAd()
+                }
+            }
             .init()
         StartAppAd.disableSplash()
         loadApps()
@@ -113,7 +121,36 @@ class MainActivity : Activity() {
         val remaining = button("تحديث حالة المكافأة", false) { refreshRewardState() }
         reward.addView(remaining)
         page.addView(reward)
-        page.addView(space(15))
+        page.addView(space(10))
+
+        val banner = Banner(this).apply {
+            visibility = View.GONE
+            setBannerListener(object : BannerListener {
+                override fun onReceiveAd(view: View?) {
+                    runOnUiThread {
+                        visibility = View.VISIBLE
+                        showBanner()
+                    }
+                }
+
+                override fun onFailedToReceiveAd(view: View?) {
+                    runOnUiThread {
+                        visibility = View.GONE
+                        hideBanner()
+                    }
+                }
+
+                override fun onImpression(view: View?) {}
+                override fun onClick(view: View?) {}
+            })
+        }
+        bannerAd = banner
+        page.addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(4)
+            bottomMargin = dp(8)
+        })
+        page.addView(space(8))
 
         page.addView(section("ألعابك"))
         selectedText = label("لم يتم اختيار لعبة", 14, Color.WHITE)
@@ -189,6 +226,7 @@ class MainActivity : Activity() {
                     val nextMode = when (mode) {
                         StartAppAd.AdMode.REWARDED_VIDEO -> StartAppAd.AdMode.VIDEO
                         StartAppAd.AdMode.VIDEO -> StartAppAd.AdMode.AUTOMATIC
+                        StartAppAd.AdMode.AUTOMATIC -> StartAppAd.AdMode.FULLPAGE
                         else -> null
                     }
                     if (nextMode != null) {
@@ -242,7 +280,7 @@ class MainActivity : Activity() {
         val shown = ad.showAd(object : AdDisplayListener {
             override fun adHidden(adResult: Ad?) {
                 runOnUiThread {
-                    if (!earned && displayed && loadedAdMode == StartAppAd.AdMode.AUTOMATIC) {
+                    if (!earned && displayed && (loadedAdMode == StartAppAd.AdMode.AUTOMATIC || loadedAdMode == StartAppAd.AdMode.FULLPAGE)) {
                         earned = true
                         grantFourHourReward()
                     }
