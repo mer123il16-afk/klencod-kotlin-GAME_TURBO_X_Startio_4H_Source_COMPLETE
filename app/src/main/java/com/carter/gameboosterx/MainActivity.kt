@@ -26,6 +26,7 @@ import androidx.core.content.ContextCompat
 import com.startapp.sdk.adsbase.Ad
 import com.startapp.sdk.adsbase.StartAppAd
 import com.startapp.sdk.adsbase.StartAppSDK
+import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener
 import com.startapp.sdk.adsbase.adlisteners.AdEventListener
 import com.startapp.sdk.adsbase.adlisteners.VideoListener
 
@@ -39,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var rewardStatus: TextView
     private lateinit var rewardButton: Button
     private var rewardedAd: StartAppAd? = null
+    private var loadedAdMode: StartAppAd.AdMode = StartAppAd.AdMode.REWARDED_VIDEO
     private var adLoading = false
 
     companion object {
@@ -56,6 +58,7 @@ class MainActivity : Activity() {
             .setReturnAdsEnabled(false)
             .setCallback { runOnUiThread { loadRewardedAd() } }
             .init()
+        StartAppAd.disableSplash()
         loadApps()
         requestNotificationPermissionIfNeeded()
         refreshRewardState()
@@ -64,7 +67,10 @@ class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun buildScreen() {
-        val scroll = ScrollView(this).apply { setBackgroundColor(0xFF080A11.toInt()) }
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(0xFF080A11.toInt())
+            fitsSystemWindows = true
+        }
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(22), dp(18), dp(26))
@@ -160,16 +166,17 @@ class MainActivity : Activity() {
         page.addView(label("GAME TURBO X  •  HIND GAME STUDIO", 10, 0xFF777E90.toInt()))
     }
 
-    private fun loadRewardedAd() {
+    private fun loadRewardedAd(mode: StartAppAd.AdMode = StartAppAd.AdMode.REWARDED_VIDEO) {
         if (adLoading || rewardedAd != null || isFinishing || isDestroyed) return
         adLoading = true
         rewardButton.isEnabled = false
         rewardButton.text = "جاري تحميل الإعلان..."
         val ad = StartAppAd(this)
-        ad.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, object : AdEventListener {
+        ad.loadAd(mode, object : AdEventListener {
             override fun onReceiveAd(adResult: Ad) {
                 runOnUiThread {
                     rewardedAd = ad
+                    loadedAdMode = mode
                     adLoading = false
                     rewardButton.isEnabled = true
                     rewardButton.text = "شاهد الإعلان واحصل على 4 ساعات"
@@ -179,14 +186,36 @@ class MainActivity : Activity() {
 
             override fun onFailedToReceiveAd(adResult: Ad?) {
                 runOnUiThread {
+                    val nextMode = when (mode) {
+                        StartAppAd.AdMode.REWARDED_VIDEO -> StartAppAd.AdMode.VIDEO
+                        StartAppAd.AdMode.VIDEO -> StartAppAd.AdMode.AUTOMATIC
+                        else -> null
+                    }
+                    if (nextMode != null) {
+                        adLoading = false
+                        loadRewardedAd(nextMode)
+                        return@runOnUiThread
+                    }
                     rewardedAd = null
                     adLoading = false
                     rewardButton.isEnabled = true
                     rewardButton.text = "إعادة تحميل الإعلان"
-                    rewardStatus.text = "لم يتوفر إعلان حالياً. حاول لاحقاً."
+                    val reason = adResult?.errorMessage?.takeIf { it.isNotBlank() } ?: "لا يوجد مخزون إعلاني حالياً"
+                    rewardStatus.text = "لم يتوفر إعلان حالياً ($reason)"
                 }
             }
         })
+    }
+
+    private fun grantFourHourReward() {
+        runOnUiThread {
+            val now = System.currentTimeMillis()
+            val oldExpiry = prefs.getLong("turbo_expiry", 0L)
+            val base = if (oldExpiry > now) oldExpiry else now
+            prefs.edit().putLong("turbo_expiry", base + REWARD_DURATION_MS).apply()
+            refreshRewardState()
+            Toast.makeText(this@MainActivity, "تمت إضافة 4 ساعات إلى جلسة Turbo", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showRewardedAd() {
@@ -198,22 +227,43 @@ class MainActivity : Activity() {
         }
         rewardedAd = null
         var earned = false
-        ad.setVideoListener(object : VideoListener {
-            override fun onVideoCompleted() {
-                if (earned) return
-                earned = true
+        var displayed = false
+
+        if (loadedAdMode == StartAppAd.AdMode.REWARDED_VIDEO || loadedAdMode == StartAppAd.AdMode.VIDEO) {
+            ad.setVideoListener(object : VideoListener {
+                override fun onVideoCompleted() {
+                    if (earned) return
+                    earned = true
+                    grantFourHourReward()
+                }
+            })
+        }
+
+        val shown = ad.showAd(object : AdDisplayListener {
+            override fun adHidden(adResult: Ad?) {
                 runOnUiThread {
-                    val now = System.currentTimeMillis()
-                    val oldExpiry = prefs.getLong("turbo_expiry", 0L)
-                    val base = if (oldExpiry > now) oldExpiry else now
-                    prefs.edit().putLong("turbo_expiry", base + REWARD_DURATION_MS).apply()
-                    refreshRewardState()
-                    Toast.makeText(this@MainActivity, "تمت إضافة 4 ساعات إلى جلسة Turbo", Toast.LENGTH_LONG).show()
+                    if (!earned && displayed && loadedAdMode == StartAppAd.AdMode.AUTOMATIC) {
+                        earned = true
+                        grantFourHourReward()
+                    }
+                    loadRewardedAd()
+                }
+            }
+
+            override fun adDisplayed(adResult: Ad?) {
+                displayed = true
+            }
+
+            override fun adClicked(adResult: Ad?) {}
+
+            override fun adNotDisplayed(adResult: Ad?) {
+                runOnUiThread {
+                    rewardStatus.text = "تعذر عرض الإعلان، جاري المحاولة مجدداً"
+                    loadRewardedAd()
                 }
             }
         })
-        ad.showAd()
-        rewardStatus.text = "الإعلان قيد العرض..."
+        rewardStatus.text = if (shown) "الإعلان قيد العرض..." else "تعذر عرض الإعلان"
     }
 
     private fun refreshRewardState() {
