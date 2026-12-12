@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace = "com.carter.gameboosterx"
-    compileSdk = 36
+    compileSdk = 34
 
     defaultConfig {
         applicationId = "com.carter.gameboosterx"
         minSdk = 23
-        targetSdk = 35
+        targetSdk = 34
         versionCode = 1
         versionName = "1.1.0"
     }
@@ -32,6 +32,6 @@ android {
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.startapp:inapp-sdk:5.5.2")
 }
